@@ -1,0 +1,131 @@
+<?php
+
+return [
+    /*
+    |--------------------------------------------------------------------------
+    | Supported Media Platforms (Database-Free Static Configuration)
+    |--------------------------------------------------------------------------
+    */
+    'items' => [
+        [
+            'slug' => 'direct_video',
+            'name' => 'Direct Video URLs',
+            'is_enabled' => true,
+            'integration_status' => 'supported',
+            'status_note' => 'Direct MP4, WEBM, MKV, MOV stream inspection & processing via FFprobe/FFmpeg.',
+            'sort_order' => 1,
+        ],
+        [
+            'slug' => 'direct_audio',
+            'name' => 'Direct Audio URLs',
+            'is_enabled' => true,
+            'integration_status' => 'supported',
+            'status_note' => 'Direct MP3, M4A, AAC, WAV, FLAC, OGG, OPUS stream inspection & conversion.',
+            'sort_order' => 2,
+        ],
+        [
+            'slug' => 'direct_image',
+            'name' => 'Direct Image URLs',
+            'is_enabled' => true,
+            'integration_status' => 'supported',
+            'status_note' => 'Direct JPG, PNG, WEBP, AVIF image download & format conversion.',
+            'sort_order' => 3,
+        ],
+        [
+            'slug' => 'reddit',
+            'name' => 'Reddit',
+            'is_enabled' => true,
+            'integration_status' => 'supported',
+            'status_note' => 'Public Reddit posts, v.redd.it video+audio merge, i.redd.it images & galleries via public JSON API.',
+            'sort_order' => 4,
+        ],
+        [
+            'slug' => 'vimeo',
+            'name' => 'Vimeo',
+            'is_enabled' => true,
+            'integration_status' => 'supported',
+            'status_note' => 'Public Vimeo metadata via official oEmbed & public progressive streams where permitted.',
+            'sort_order' => 5,
+        ],
+        [
+            'slug' => 'dailymotion',
+            'name' => 'Dailymotion',
+            'is_enabled' => true,
+            'integration_status' => 'supported',
+            'status_note' => 'Public Dailymotion video metadata & permitted public stream resolution.',
+            'sort_order' => 6,
+        ],
+        [
+            'slug' => 'youtube',
+            'name' => 'YouTube',
+            'is_enabled' => true,
+            'integration_status' => 'limited',
+            'status_note' => 'Authorized oEmbed metadata supported; stream download requires server-side authorized extractor (yt-dlp) when configured.',
+            'sort_order' => 7,
+        ],
+        [
+            'slug' => 'soundcloud',
+            'name' => 'SoundCloud',
+            'is_enabled' => true,
+            'integration_status' => 'limited',
+            'status_note' => 'Public SoundCloud oEmbed metadata supported; direct audio stream requires authorized API/extractor.',
+            'sort_order' => 8,
+        ],
+        [
+            'slug' => 'pinterest',
+            'name' => 'Pinterest',
+            'is_enabled' => true,
+            'integration_status' => 'limited',
+            'status_note' => 'Public pin metadata & public image/video OpenGraph extraction where permitted.',
+            'sort_order' => 9,
+        ],
+        [
+            'slug' => 'twitter',
+            'name' => 'X / Twitter',
+            'is_enabled' => true,
+            'integration_status' => 'limited',
+            'status_note' => 'Public oEmbed metadata supported; media stream download requires authorized API/extractor.',
+            'sort_order' => 10,
+        ],
+        [
+            'slug' => 'tiktok',
+            'name' => 'TikTok',
+            'is_enabled' => true,
+            'integration_status' => 'limited',
+            'status_note' => 'Public oEmbed metadata supported; stream download requires authorized extractor where permitted.',
+            'sort_order' => 11,
+        ],
+        [
+            'slug' => 'instagram',
+            'name' => 'Instagram',
+            'is_enabled' => true,
+            'integration_status' => 'restricted',
+            'status_note' => 'Requires Meta/Instagram Graph API authorization or authenticated session; unauthenticated scraping is restricted.',
+            'sort_order' => 12,
+        ],
+        [
+            'slug' => 'facebook',
+            'name' => 'Facebook',
+            'is_enabled' => true,
+            'integration_status' => 'restricted',
+            'status_note' => 'Requires Meta Graph API authorization for permitted public content; private/authenticated content is restricted.',
+            'sort_order' => 13,
+        ],
+        [
+            'slug' => 'threads',
+            'name' => 'Threads',
+            'is_enabled' => true,
+            'integration_status' => 'restricted',
+            'status_note' => 'Requires Threads API authorization; unauthenticated media extraction is restricted.',
+            'sort_order' => 14,
+        ],
+        [
+            'slug' => 'snapchat',
+            'name' => 'Snapchat',
+            'is_enabled' => true,
+            'integration_status' => 'restricted',
+            'status_note' => 'Public Spotlight metadata only where exposed; private stories and protected media are restricted.',
+            'sort_order' => 15,
+        ],
+    ],
+];

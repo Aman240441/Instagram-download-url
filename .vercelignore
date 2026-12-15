@@ -1,0 +1,10 @@
+.env
+.git
+node_modules
+tests
+storage/logs/*
+storage/app/temp/*
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+.phpunit.result.cache
