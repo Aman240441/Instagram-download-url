@@ -1,16 +1,19 @@
 services:
   - type: web
-    name: akaria-studio
+    name: akaria-innovations
     runtime: docker
     plan: free
-    healthCheckPath: /api/v1/health
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
     envVars:
       - key: APP_NAME
-        value: Akaria Innovations
+        value: "Akaria Innovations"
       - key: APP_ENV
         value: production
       - key: APP_DEBUG
         value: "false"
+      - key: APP_KEY
+        generateValue: true
       - key: LOG_CHANNEL
         value: stderr
       - key: SESSION_DRIVER
@@ -25,5 +28,3 @@ services:
         value: /usr/bin/ffprobe
       - key: YTDLP_PATH
         value: /usr/local/bin/yt-dlp
-      - key: APP_KEY
-        generateValue: false

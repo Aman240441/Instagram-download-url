@@ -216,7 +216,8 @@ class MediaController extends Controller
         $maxMb = (int) config('mediagrab.max_file_size_mb', 500);
         $validated = $request->validate([
             'file' => ['required', 'file', 'max:' . ($maxMb * 1024)],
-            'operation' => ['required', 'in:convert_video,convert_audio,extract_audio,convert_image,compress_video,compress_audio,compress_image'],
+            'audio_file' => ['required_if:operation,replace_audio', 'nullable', 'file', 'max:' . ($maxMb * 1024)],
+            'operation' => ['required', 'in:convert_video,convert_audio,extract_audio,convert_image,compress_video,compress_audio,compress_image,remove_audio,replace_audio'],
             'target_format' => ['required', 'string', 'max:12'],
             'bitrate_kbps' => ['nullable', 'integer', 'min:32', 'max:320'],
             'crf' => ['nullable', 'integer', 'min:18', 'max:38'],
@@ -245,6 +246,23 @@ class MediaController extends Controller
 
         $file->move(dirname($inputPath), basename($inputPath));
 
+        $audioPath = null;
+        if ($validated['operation'] === 'replace_audio' && $request->hasFile('audio_file')) {
+            $audioFile = $request->file('audio_file');
+            $audioMime = $audioFile->getMimeType() ?: '';
+            $allowedAudioMimes = [
+                'audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/wav', 'audio/x-wav',
+                'audio/flac', 'audio/ogg', 'audio/opus', 'audio/webm', 'video/mp4', 'video/webm',
+            ];
+            if (!in_array($audioMime, $allowedAudioMimes, true)) {
+                $this->storage->deleteJobDir($jobId);
+                return response()->json(['message' => "Unsupported audio file MIME type ({$audioMime})."], 422);
+            }
+            $origAudioName = $this->storage->sanitizeFilename($audioFile->getClientOriginalName());
+            $audioPath = $this->storage->makeTempPath($jobId, 'audio_' . $origAudioName);
+            $audioFile->move(dirname($audioPath), basename($audioPath));
+        }
+
         $job = $this->jobStore->createJob([
             'id' => $jobId,
             'job_type' => $validated['operation'],
@@ -253,6 +271,7 @@ class MediaController extends Controller
             'progress' => 0,
             'status_message' => 'Preparing conversion',
             'input_path' => $inputPath,
+            'audio_path' => $audioPath,
             'options_json' => [
                 'target_format' => $targetFormat,
                 'bitrate_kbps' => $validated['bitrate_kbps'] ?? null,
@@ -384,7 +403,7 @@ class MediaController extends Controller
     {
         $validated = $request->validate([
             'analysis_id' => ['required', 'uuid'],
-            'category' => ['required', 'in:video_audio,video_only,audio_only,image'],
+            'category' => ['required', 'in:video_audio,video_only,audio_only,image,thumbnail'],
             'format_id' => ['nullable', 'string', 'max:80'],
             'role' => ['nullable', 'in:primary,audio'],
             'inline' => ['nullable', 'boolean'],
@@ -395,25 +414,36 @@ class MediaController extends Controller
             return response()->json(['message' => 'Media analysis expired. Please analyze the URL again.'], 404);
         }
 
-        if (($analysis['eligibility'] ?? '') !== 'supported') {
-            return response()->json(['message' => 'This media is restricted and cannot be streamed.'], 403);
-        }
-
-        $list = ($analysis['formats_json'] ?? [])[$validated['category']] ?? [];
-        $selected = null;
-        foreach ($list as $item) {
-            if (($item['id'] ?? null) === ($validated['format_id'] ?? null)) {
-                $selected = $item;
-                break;
+        if ($validated['category'] === 'thumbnail') {
+            $thumbUrl = $analysis['thumbnail_url'] ?? null;
+            if (!$thumbUrl) {
+                return response()->json(['message' => 'Thumbnail URL is unavailable.'], 404);
             }
-        }
-        if (!$selected && !empty($list)) {
-            $selected = $list[0];
-        }
+            $selected = ['url' => $thumbUrl, 'format' => strtolower(pathinfo((string) parse_url($thumbUrl, PHP_URL_PATH), PATHINFO_EXTENSION) ?: 'jpg')];
+            $targetUrl = $thumbUrl;
+        } else {
+            if (($analysis['eligibility'] ?? '') !== 'supported') {
+                return response()->json([
+                    'message' => 'This media is restricted and cannot be streamed.',
+                ], 403);
+            }
 
-        $targetUrl = ($validated['role'] ?? 'primary') === 'audio'
-            ? ($selected['audio_source_url'] ?? null)
-            : ($selected['url'] ?? null);
+            $list = ($analysis['formats_json'] ?? [])[$validated['category']] ?? [];
+            $selected = null;
+            foreach ($list as $item) {
+                if (($item['id'] ?? null) === ($validated['format_id'] ?? null)) {
+                    $selected = $item;
+                    break;
+                }
+            }
+            if (!$selected && !empty($list)) {
+                $selected = $list[0];
+            }
+
+            $targetUrl = ($validated['role'] ?? 'primary') === 'audio'
+                ? ($selected['audio_source_url'] ?? null)
+                : ($selected['url'] ?? null);
+        }
 
         if (!$targetUrl) {
             return response()->json(['message' => 'Requested stream URL is unavailable.'], 404);
@@ -430,13 +460,35 @@ class MediaController extends Controller
         $filename = "{$baseTitle}.{$ext}";
         $disposition = $request->boolean('inline') ? 'inline' : 'attachment';
 
+        $mimeMap = [
+            'mp4' => 'video/mp4',
+            'webm' => 'video/webm',
+            'mkv' => 'video/x-matroska',
+            'mov' => 'video/quicktime',
+            'm4v' => 'video/x-m4v',
+            'mp3' => 'audio/mpeg',
+            'm4a' => 'audio/mp4',
+            'aac' => 'audio/aac',
+            'wav' => 'audio/wav',
+            'ogg' => 'audio/ogg',
+            'opus' => 'audio/opus',
+            'flac' => 'audio/flac',
+            'jpg' => 'image/jpeg',
+            'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            'webp' => 'image/webp',
+            'avif' => 'image/avif',
+            'gif' => 'image/gif',
+        ];
+        $contentType = $mimeMap[$ext] ?? 'application/octet-stream';
+
         $headers = ($validated['role'] ?? 'primary') === 'audio'
             ? ($selected['audio_http_headers'] ?? $selected['http_headers'] ?? [])
             : ($selected['http_headers'] ?? []);
 
         $rangeHeader = $request->header('Range');
         $responseHeaders = [
-            'Content-Type' => 'application/octet-stream',
+            'Content-Type' => $contentType,
             'Content-Disposition' => "{$disposition}; filename=\"{$filename}\"",
             'Accept-Ranges' => 'bytes',
             'Cache-Control' => 'no-store, no-cache, must-revalidate',
@@ -446,9 +498,14 @@ class MediaController extends Controller
         $statusCode = $rangeHeader ? 206 : 200;
 
         return response()->stream(function () use ($safeUrl, $headers, $rangeHeader) {
+            @set_time_limit(0);
+            while (ob_get_level() > 0) {
+                @ob_end_flush();
+            }
+
             $ch = curl_init($safeUrl);
             $caBundle = storage_path('certs/cacert.pem');
-            $ua = str_replace(["\r", "\n"], '', (string) ($headers['User-Agent'] ?? 'Mozilla/5.0 (compatible; AkariaMediaBot/1.0)'));
+            $ua = str_replace(["\r", "\n"], '', (string) ($headers['User-Agent'] ?? 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'));
             $curlHeaders = [];
             if (!empty($headers['Referer'])) {
                 $curlHeaders[] = 'Referer: ' . str_replace(["\r", "\n"], '', (string) $headers['Referer']);
@@ -456,21 +513,28 @@ class MediaController extends Controller
             if ($rangeHeader) {
                 $curlHeaders[] = 'Range: ' . str_replace(["\r", "\n"], '', (string) $rangeHeader);
             }
+            $upstreamError = false;
             $opts = [
                 CURLOPT_FOLLOWLOCATION => true,
                 CURLOPT_MAXREDIRS => 4,
                 CURLOPT_TIMEOUT => (int) config('mediagrab.download_timeout_seconds', 300),
-                CURLOPT_CONNECTTIMEOUT => 12,
-                CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_2TLS,
-                CURLOPT_BUFFERSIZE => 262144,
+                CURLOPT_CONNECTTIMEOUT => 10,
+                CURLOPT_HTTP_VERSION => defined('CURL_HTTP_VERSION_2TLS') ? CURL_HTTP_VERSION_2TLS : CURL_HTTP_VERSION_1_1,
+                CURLOPT_BUFFERSIZE => 524288,
                 CURLOPT_TCP_KEEPALIVE => 1,
+                CURLOPT_TCP_NODELAY => 1,
                 CURLOPT_USERAGENT => $ua,
                 CURLOPT_HTTPHEADER => $curlHeaders,
                 CURLOPT_SSL_VERIFYPEER => true,
-                CURLOPT_HEADERFUNCTION => function ($ch, $headerLine) {
+                CURLOPT_HEADERFUNCTION => function ($ch, $headerLine) use (&$upstreamError) {
                     $len = strlen($headerLine);
+                    if (preg_match('#^HTTP/\S+\s+(\d{3})#', trim($headerLine), $sm)) {
+                        $code = (int) $sm[1];
+                        $upstreamError = $code >= 400;
+                        return $len;
+                    }
                     $parts = explode(':', $headerLine, 2);
-                    if (count($parts) === 2) {
+                    if (count($parts) === 2 && !$upstreamError) {
                         $name = strtolower(trim($parts[0]));
                         $val = trim($parts[1]);
                         if (in_array($name, ['content-length', 'content-range', 'content-type'], true) && !headers_sent()) {
@@ -479,7 +543,10 @@ class MediaController extends Controller
                     }
                     return $len;
                 },
-                CURLOPT_WRITEFUNCTION => function ($ch, $chunk) {
+                CURLOPT_WRITEFUNCTION => function ($ch, $chunk) use (&$upstreamError) {
+                    if ($upstreamError) {
+                        return 0;
+                    }
                     echo $chunk;
                     if (ob_get_level() > 0) {
                         @ob_flush();

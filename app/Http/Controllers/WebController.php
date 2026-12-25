@@ -52,7 +52,7 @@ class WebController extends Controller
         $op = $tool['operation'];
         if (in_array($op, ['convert_image', 'compress_image'], true)) {
             $view = 'tools.image.' . $slug;
-        } elseif (in_array($op, ['extract_audio', 'convert_video', 'compress_video'], true)) {
+        } elseif (in_array($op, ['extract_audio', 'convert_video', 'compress_video', 'remove_audio', 'replace_audio'], true)) {
             $view = 'tools.video.' . $slug;
         } elseif (in_array($op, ['convert_audio', 'compress_audio'], true)) {
             $view = 'tools.audio.' . $slug;
@@ -99,6 +99,7 @@ class WebController extends Controller
     {
         return [
             'video-to-mp3' => ['slug' => 'video-to-mp3', 'title' => 'Video to MP3 Converter', 'description' => 'Extract high-quality MP3 audio from your video files using FFmpeg.', 'operation' => 'extract_audio', 'accept' => 'video/*', 'formats' => ['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'opus'], 'default_format' => 'mp3', 'mode' => 'convert', 'seo_title' => 'Video to MP3 Converter — Akaria Innovations', 'seo_description' => 'Convert MP4, WEBM, MKV, and MOV videos to MP3, M4A, or WAV audio cleanly.'],
+            'video-audio-editor' => ['slug' => 'video-audio-editor', 'title' => 'Video Audio Remover & Adder', 'description' => 'Upload a video to mute/remove its audio track, or add and replace it with a custom audio file.', 'operation' => 'remove_audio', 'accept' => 'video/*', 'formats' => ['mp4', 'mkv', 'mov', 'webm'], 'default_format' => 'mp4', 'mode' => 'video_audio_edit', 'seo_title' => 'Remove or Add Audio to Video Online — Akaria Innovations', 'seo_description' => 'Mute videos by removing audio, or add and replace background audio in MP4, MKV, MOV, and WEBM files privately.'],
             'video-converter' => ['slug' => 'video-converter', 'title' => 'Video Format Converter', 'description' => 'Convert or remux videos between MP4, WEBM, MKV, and MOV without unnecessary re-encoding.', 'operation' => 'convert_video', 'accept' => 'video/*', 'formats' => ['mp4', 'webm', 'mkv', 'mov'], 'default_format' => 'mp4', 'mode' => 'convert', 'seo_title' => 'Online Video Converter — Akaria Innovations', 'seo_description' => 'Convert videos to MP4, WEBM, MKV, or MOV with FFmpeg.'],
             'mp4-converter' => ['slug' => 'mp4-converter', 'title' => 'MP4 Converter', 'description' => 'Convert any compatible video file to universal MP4 (H.264/AAC) with faststart.', 'operation' => 'convert_video', 'accept' => 'video/*', 'formats' => ['mp4', 'mkv', 'mov', 'webm'], 'default_format' => 'mp4', 'mode' => 'convert', 'seo_title' => 'MP4 Converter — Akaria Innovations', 'seo_description' => 'Convert video files to MP4 format quickly.'],
             'webm-to-mp4' => ['slug' => 'webm-to-mp4', 'title' => 'WEBM to MP4 Converter', 'description' => 'Convert WEBM videos into widely compatible MP4 files.', 'operation' => 'convert_video', 'accept' => '.webm,video/webm', 'formats' => ['mp4', 'mkv', 'mov'], 'default_format' => 'mp4', 'mode' => 'convert', 'seo_title' => 'WEBM to MP4 Converter — Akaria Innovations', 'seo_description' => 'Convert WEBM to MP4 cleanly using FFmpeg.'],

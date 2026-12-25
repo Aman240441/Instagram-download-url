@@ -90,8 +90,18 @@ class SocialPlatformAdapter extends AbstractPlatformAdapter
         if (!$oembed) {
             try {
                 $page = $this->httpClient->get($normalized, ['Accept' => 'text/html'], 10, 1_048_576);
+                if ($page['status'] === 404) {
+                    throw new \RuntimeException("{$this->name} media was not found or has been deleted (HTTP 404).");
+                }
+                if ($page['status'] === 429) {
+                    throw new \RuntimeException("{$this->name} rate limit reached (HTTP 429). Please try again later.");
+                }
                 if ($page['status'] >= 200 && $page['status'] < 300) {
                     $og = $this->extractOpenGraph($page['body']);
+                }
+            } catch (\RuntimeException $re) {
+                if (str_contains($re->getMessage(), 'HTTP 404') || str_contains($re->getMessage(), 'HTTP 429')) {
+                    throw $re;
                 }
             } catch (\Throwable) {
                 // Ignore blocked or non-HTML responses
@@ -140,15 +150,37 @@ class SocialPlatformAdapter extends AbstractPlatformAdapter
         $reason = $this->restrictionNote;
         $mediaType = $this->defaultMediaType;
 
-        if ($this->slug === 'pinterest' && !empty($og['og:image']) && filter_var($og['og:image'], FILTER_VALIDATE_URL)) {
-            $imgUrl = $og['og:image'];
-            $mediaType = 'image';
-            $formats = $this->formatSelection->buildCategorizedFormats('image', [], [], [
-                'format' => pathinfo((string) parse_url($imgUrl, PHP_URL_PATH), PATHINFO_EXTENSION) ?: 'jpg',
-                'url' => $imgUrl,
-            ]);
-            $eligibility = 'supported';
-            $reason = null;
+        if ($this->slug === 'pinterest') {
+            $pinVideo = $og['og:video:secure_url'] ?? $og['og:video'] ?? null;
+            if ($pinVideo && filter_var($pinVideo, FILTER_VALIDATE_URL) && preg_match('/\.(mp4|webm|mov)(\?.*)?$/i', $pinVideo)) {
+                $mediaType = 'video';
+                $formats = $this->formatSelection->buildCategorizedFormats('video', [[
+                    'id' => 'pinterest_video',
+                    'quality_label' => 'Original MP4',
+                    'width' => isset($og['og:video:width']) ? (int) $og['og:video:width'] : null,
+                    'height' => isset($og['og:video:height']) ? (int) $og['og:video:height'] : null,
+                    'fps' => 30,
+                    'codec' => 'h264',
+                    'audio_codec' => 'aac',
+                    'has_video' => true,
+                    'has_audio' => true,
+                    'format' => 'mp4',
+                    'file_size' => null,
+                    'url' => $pinVideo,
+                    'is_original' => true,
+                ]]);
+                $eligibility = 'supported';
+                $reason = null;
+            } elseif (!empty($og['og:image']) && filter_var($og['og:image'], FILTER_VALIDATE_URL)) {
+                $imgUrl = $og['og:image'];
+                $mediaType = 'image';
+                $formats = $this->formatSelection->buildCategorizedFormats('image', [], [], [
+                    'format' => pathinfo((string) parse_url($imgUrl, PHP_URL_PATH), PATHINFO_EXTENSION) ?: 'jpg',
+                    'url' => $imgUrl,
+                ]);
+                $eligibility = 'supported';
+                $reason = null;
+            }
         }
 
         return new MediaMetadataDTO(

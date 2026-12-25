@@ -131,14 +131,23 @@ class DirectMediaAdapter extends AbstractPlatformAdapter
             );
         }
 
-        // Video or Audio via FFprobe
-        $probe = $this->ffmpeg->probe($finalUrl, true);
+        // Video or Audio via FFprobe (with graceful HTTP-header fallback when FFprobe is unavailable)
+        $probe = ['video' => null, 'audio' => null, 'duration' => null, 'size' => null];
+        try {
+            $probe = $this->ffmpeg->probe($finalUrl, true);
+        } catch (\Throwable) {
+            // Fall back to verified HTTP Content-Type / extension when FFprobe is unavailable or blocked
+        }
+
         $video = $probe['video'];
         $audio = $probe['audio'];
         $duration = $probe['duration'] ? (int) round($probe['duration']) : null;
         $size = $probe['size'] ?? $contentLength;
 
-        if ($video === null && $audio !== null) {
+        $isAudioFallback = $video === null && $audio === null && (str_starts_with($contentType, 'audio/') || in_array($ext, self::AUDIO_EXTS, true));
+        $isVideoFallback = $video === null && $audio === null && (str_starts_with($contentType, 'video/') || in_array($ext, self::VIDEO_EXTS, true));
+
+        if (($video === null && $audio !== null) || $isAudioFallback) {
             $this->detectedType = 'direct_audio';
             $bitrate = isset($audio['bit_rate']) ? (int) round(((int) $audio['bit_rate']) / 1000) : null;
             $codec = $audio['codec_name'] ?? ($ext ?: 'mp3');
@@ -173,7 +182,7 @@ class DirectMediaAdapter extends AbstractPlatformAdapter
             );
         }
 
-        if ($video === null) {
+        if ($video === null && !$isVideoFallback) {
             throw new RuntimeException('No valid video, audio, or image stream found at the URL.');
         }
 
@@ -182,7 +191,7 @@ class DirectMediaAdapter extends AbstractPlatformAdapter
         $height = isset($video['height']) ? (int) $video['height'] : null;
         $fps = FfmpegService::formatFps($video['avg_frame_rate'] ?? $video['r_frame_rate'] ?? null);
         $vCodec = $video['codec_name'] ?? 'h264';
-        $aCodec = $audio['codec_name'] ?? null;
+        $aCodec = $audio['codec_name'] ?? ($isVideoFallback ? 'aac' : null);
         $aBitrate = isset($audio['bit_rate']) ? (int) round(((int) $audio['bit_rate']) / 1000) : null;
         $container = in_array($ext, FormatSelectionService::VIDEO_CONTAINERS, true) ? $ext : 'mp4';
 
@@ -196,7 +205,7 @@ class DirectMediaAdapter extends AbstractPlatformAdapter
             'audio_codec' => $aCodec,
             'audio_bitrate' => $aBitrate,
             'has_video' => true,
-            'has_audio' => $audio !== null,
+            'has_audio' => $audio !== null || $isVideoFallback,
             'format' => $container,
             'file_size' => $size,
             'url' => $finalUrl,

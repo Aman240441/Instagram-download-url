@@ -1,11 +1,15 @@
 {
     "version": 2,
-    "framework": null,
-    "functions": {
-        "api/index.php": {
-            "runtime": "vercel-php@0.7.4"
+    "builds": [
+        {
+            "src": "api/index.php",
+            "use": "vercel-php@0.7.4"
+        },
+        {
+            "src": "public/**",
+            "use": "@vercel/static"
         }
-    },
+    ],
     "routes": [
         {
             "src": "/build/(.*)",
@@ -32,6 +36,8 @@
         "APP_NAME": "Akaria Innovations",
         "APP_ENV": "production",
         "APP_DEBUG": "false",
+        "APP_URL": "https://akaria-save.vercel.app",
+        "ASSET_URL": "https://akaria-save.vercel.app",
         "LOG_CHANNEL": "stderr",
         "SESSION_DRIVER": "cookie",
         "CACHE_STORE": "file",

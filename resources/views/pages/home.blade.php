@@ -102,9 +102,10 @@
 {{-- Media Tools Grid --}}
 <section id="media-tools" class="scroll-mt-20 max-w-6xl mx-auto px-4 mt-12">
     <h2 class="mb-5">Built-in FFmpeg Media Tools</h2>
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         @foreach([
             ['url' => '/video-to-mp3.html', 'title' => 'Video to MP3', 'desc' => 'Extract clean MP3, M4A, or WAV audio from video files.', 'icon' => 'music'],
+            ['url' => '/video-audio-editor.html', 'title' => 'Remove / Add Audio', 'desc' => 'Mute videos or add custom MP3/WAV audio onto video.', 'icon' => 'volume-x'],
             ['url' => '/video-converter.html', 'title' => 'Video Converter', 'desc' => 'Remux or convert MP4, WEBM, MKV, and MOV.', 'icon' => 'film'],
             ['url' => '/image-converter.html', 'title' => 'Image Converter', 'desc' => 'Convert JPG, PNG, WEBP, and AVIF images.', 'icon' => 'image'],
             ['url' => '/video-metadata-viewer.html', 'title' => 'Metadata Viewer', 'desc' => 'Inspect real codecs, FPS, and bitrates via FFprobe.', 'icon' => 'file-search'],

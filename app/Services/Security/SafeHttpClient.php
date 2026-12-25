@@ -37,18 +37,31 @@ class SafeHttpClient
         $maxRedirects = 5;
 
         for ($i = 0; $i <= $maxRedirects; $i++) {
-            $response = Http::withHeaders(array_merge([
-                'User-Agent' => 'Mozilla/5.0 (compatible; MediaGrabBot/1.0; +https://mediagrab.local)',
-                'Accept' => '*/*',
-            ], $headers))
-                ->withOptions([
-                    'allow_redirects' => false,
-                    'timeout' => $timeout,
-                    'connect_timeout' => min(10, $timeout),
-                    'verify' => $this->caVerifyOption(),
-                    'curl' => $this->curlSslOptions(),
-                ])
-                ->get($currentUrl);
+            $response = null;
+            for ($attempt = 0; $attempt < 2; $attempt++) {
+                try {
+                    $response = Http::withHeaders(array_merge([
+                        'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                        'Accept' => '*/*',
+                    ], $headers))
+                        ->withOptions([
+                            'allow_redirects' => false,
+                            'timeout' => $timeout,
+                            'connect_timeout' => min(10, $timeout),
+                            'verify' => $this->caVerifyOption(),
+                            'curl' => $this->curlSslOptions(),
+                        ])
+                        ->get($currentUrl);
+                    if ($response->status() < 500) {
+                        break;
+                    }
+                } catch (\Throwable $e) {
+                    if ($attempt === 1) {
+                        throw $e;
+                    }
+                }
+                usleep(200_000);
+            }
 
             $status = $response->status();
             if ($status >= 300 && $status < 400 && $response->header('Location')) {
@@ -85,8 +98,9 @@ class SafeHttpClient
         $maxRedirects = 6;
 
         for ($i = 0; $i <= $maxRedirects; $i++) {
+            $ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
             $response = Http::withHeaders([
-                'User-Agent' => 'Mozilla/5.0 (compatible; MediaGrabBot/1.0)',
+                'User-Agent' => $ua,
             ])
                 ->withOptions([
                     'allow_redirects' => false,
@@ -104,10 +118,10 @@ class SafeHttpClient
                 continue;
             }
 
-            // Some servers reject HEAD (405); try ranged GET (bytes=0-0)
+            // Some servers reject HEAD (405/403); try ranged GET (bytes=0-0)
             if ($status === 405 || $status === 403) {
                 $getResp = Http::withHeaders([
-                    'User-Agent' => 'Mozilla/5.0 (compatible; MediaGrabBot/1.0)',
+                    'User-Agent' => $ua,
                     'Range' => 'bytes=0-0',
                 ])->withOptions([
                     'allow_redirects' => false,
@@ -116,7 +130,14 @@ class SafeHttpClient
                     'curl' => $this->curlSslOptions(),
                 ])->get($currentUrl);
 
-                $status = $getResp->status();
+                $getStatus = $getResp->status();
+                if ($getStatus >= 300 && $getStatus < 400 && $getResp->header('Location')) {
+                    $nextUrl = $this->resolveRedirectUrl($currentUrl, $getResp->header('Location'));
+                    $currentUrl = $this->urlSecurity->validateAndAssertSafe($nextUrl);
+                    continue;
+                }
+
+                $status = $getStatus;
                 $contentType = $getResp->header('Content-Type');
                 $contentRange = $getResp->header('Content-Range');
                 $contentLength = $getResp->header('Content-Length');
@@ -280,7 +301,7 @@ class SafeHttpClient
         ?callable $shouldCancel
     ) {
         $ch = curl_init($url);
-        $ua = $headers['User-Agent'] ?? 'Mozilla/5.0 (compatible; MediaGrabBot/1.0)';
+        $ua = $headers['User-Agent'] ?? 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
         $curlHeaders = [];
         if (!empty($headers['Referer'])) {
             $curlHeaders[] = 'Referer: ' . str_replace(["\r", "\n"], '', (string) $headers['Referer']);
@@ -292,9 +313,10 @@ class SafeHttpClient
             CURLOPT_MAXREDIRS => 4,
             CURLOPT_TIMEOUT => (int) config('mediagrab.download_timeout_seconds', 300),
             CURLOPT_CONNECTTIMEOUT => 12,
-            CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_2TLS,
-            CURLOPT_BUFFERSIZE => 262144,
+            CURLOPT_HTTP_VERSION => defined('CURL_HTTP_VERSION_2TLS') ? CURL_HTTP_VERSION_2TLS : CURL_HTTP_VERSION_1_1,
+            CURLOPT_BUFFERSIZE => 524288,
             CURLOPT_TCP_KEEPALIVE => 1,
+            CURLOPT_TCP_NODELAY => 1,
             CURLOPT_USERAGENT => str_replace(["\r", "\n"], '', (string) $ua),
             CURLOPT_HTTPHEADER => $curlHeaders,
             CURLOPT_SSL_VERIFYPEER => true,

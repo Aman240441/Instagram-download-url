@@ -63,7 +63,7 @@ class ProcessMediaJob implements ShouldQueue
             if ($jobType === 'zip_carousel') {
                 $this->handleCarouselZip($jobId, $options, $outputPath, $maxBytes, $httpClient, $storage, $updateJob, $shouldCancel);
             } elseif (!empty($inputPath) && is_file($inputPath)) {
-                $this->handleLocalConversion($jobType, $options, $inputPath, $outputPath, $ffmpeg, $updateJob, $shouldCancel);
+                $this->handleLocalConversion($jobType, $options, $inputPath, $outputPath, $job['audio_path'] ?? null, $ffmpeg, $updateJob, $shouldCancel);
             } else {
                 $this->handleRemoteMedia($jobId, $jobType, $options, $outputPath, $maxBytes, $ffmpeg, $httpClient, $storage, $updateJob, $shouldCancel);
             }
@@ -307,6 +307,7 @@ class ProcessMediaJob implements ShouldQueue
         array $options,
         string $inputPath,
         string $outputPath,
+        ?string $audioPath,
         FfmpegService $ffmpeg,
         callable $updateJob,
         callable $shouldCancel,
@@ -340,6 +341,17 @@ class ProcessMediaJob implements ShouldQueue
                 $crf = (string) ($options['crf'] ?? '28');
                 $maxHeight = isset($options['max_height']) ? (int) $options['max_height'] : null;
                 $ffmpeg->convertVideo($inputPath, $outputPath, $targetFormat ?: 'mp4', false, $crf, $maxHeight, $duration, $progressCb, $shouldCancel);
+            })(),
+            'remove_audio' => (function () use ($updateJob, $ffmpeg, $inputPath, $outputPath, $targetFormat, $duration, $progressCb, $shouldCancel) {
+                $updateJob(['status' => EphemeralJobStore::STATUS_PROCESSING_VIDEO, 'progress' => 15, 'status_message' => 'Removing audio from video']);
+                $ffmpeg->convertVideo($inputPath, $outputPath, $targetFormat ?: 'mp4', true, null, null, $duration, $progressCb, $shouldCancel);
+            })(),
+            'replace_audio' => (function () use ($updateJob, $ffmpeg, $inputPath, $audioPath, $outputPath, $targetFormat, $duration, $progressCb, $shouldCancel) {
+                if (!$audioPath || !is_file($audioPath)) {
+                    throw new RuntimeException('No audio file provided to add to video.');
+                }
+                $updateJob(['status' => EphemeralJobStore::STATUS_MERGING, 'progress' => 15, 'status_message' => 'Adding audio to video']);
+                $ffmpeg->mergeVideoAudio($inputPath, $audioPath, $outputPath, $targetFormat ?: 'mp4', $duration, $progressCb, $shouldCancel);
             })(),
             default => (function () use ($updateJob, $ffmpeg, $inputPath, $outputPath, $targetFormat, $options, $duration, $progressCb, $shouldCancel) {
                 $updateJob(['status' => EphemeralJobStore::STATUS_CONVERTING, 'progress' => 15, 'status_message' => 'Converting format']);

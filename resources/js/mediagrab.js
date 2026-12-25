@@ -79,6 +79,7 @@ export function initDownloaderApp() {
     let activeButton = null;
     let activeButtonOriginalHtml = '';
     let isDownloading = false;
+    const activeDownloadKeys = new Set();
 
     const triggerNativeDownload = (url, filename = '') => {
         const a = document.createElement('a');
@@ -332,7 +333,7 @@ export function initDownloaderApp() {
                     <div class="lg:col-span-5 flex flex-col gap-3">
                         ${previewHtml}
                         <div class="flex flex-wrap gap-2">
-                            ${data.thumbnail ? `<a href="${escapeHtml(data.thumbnail)}" download target="_blank" rel="noopener noreferrer" class="flex-1 min-w-[130px] text-center px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition">${escapeHtml(window.MG_TRANS?.download_thumbnail || 'Download Thumbnail')}</a>` : ''}
+                            ${data.thumbnail ? `<a href="/api/v1/media/stream?analysis_id=${encodeURIComponent(data.id)}&category=thumbnail" download="thumbnail.jpg" class="flex-1 min-w-[130px] text-center px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition">${escapeHtml(window.MG_TRANS?.download_thumbnail || 'Download Thumbnail')}</a>` : ''}
                             <button type="button" id="mg-copy-link-btn" class="flex-1 min-w-[100px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition">${escapeHtml(window.MG_TRANS?.copy_link || 'Copy Link')}</button>
                             <button type="button" id="mg-share-btn" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition">${escapeHtml(window.MG_TRANS?.share || 'Share')}</button>
                         </div>
@@ -567,13 +568,130 @@ export function initDownloaderApp() {
                 const needsImageConvert = payload.category === 'image' && !fmt.is_original;
                 const needsContainerConvert = Boolean(fmt.convert_container);
 
-                // 1. Direct zero-disk streaming: initiate browser download immediately on single click
+                // 1. Direct zero-disk streaming: File System Access API (zero RAM) or ReadableStream <=25MB, else native stream-to-disk
                 if (!fmt.is_hls && !needsMerge && !needsVideoOnly && !needsAudioConvert && !needsImageConvert && !needsContainerConvert) {
+                    const dlKey = `${payload.analysis_id}:${payload.category}:${fmt.id}`;
+                    if (activeDownloadKeys.has(dlKey)) {
+                        return;
+                    }
+                    activeDownloadKeys.add(dlKey);
+
                     const streamUrl = `/api/v1/media/stream?analysis_id=${encodeURIComponent(payload.analysis_id)}&category=${encodeURIComponent(payload.category)}&format_id=${encodeURIComponent(fmt.id)}`;
                     const safeTitle = (activeAnalysis.title || 'akaria-media').replace(/[^a-zA-Z0-9\-_]/g, '_').slice(0, 60) || 'akaria-media';
-                    setButtonProgress(activeButton, 'Downloading...', true);
-                    triggerNativeDownload(streamUrl, `${safeTitle}.${fmt.format || 'mp4'}`);
-                    setTimeout(resetActiveButton, 1500);
+                    const outFilename = `${safeTitle}.${fmt.format || 'mp4'}`;
+                    const fileSize = fmt.file_size || 0;
+                    const canStreamToDisk = typeof window.showSaveFilePicker === 'function';
+                    const useTrackedStream = window.ReadableStream && (canStreamToDisk || (fileSize > 0 && fileSize <= 25 * 1024 * 1024));
+
+                    if (useTrackedStream) {
+                        let writable = null;
+                        try {
+                            if (canStreamToDisk) {
+                                try {
+                                    const handle = await window.showSaveFilePicker({ suggestedName: outFilename });
+                                    writable = await handle.createWritable();
+                                } catch (pickerErr) {
+                                    if (pickerErr?.name === 'AbortError') {
+                                        activeDownloadKeys.delete(dlKey);
+                                        resetActiveButton();
+                                        return;
+                                    }
+                                    writable = null;
+                                }
+                            }
+
+                            if (!writable && fileSize > 25 * 1024 * 1024) {
+                                setButtonProgress(activeButton, 'Streaming...', true);
+                                triggerNativeDownload(streamUrl, outFilename);
+                                setTimeout(() => { activeDownloadKeys.delete(dlKey); resetActiveButton(); }, 1800);
+                                return;
+                            }
+
+                            setButtonProgress(activeButton, 'Connecting...', true);
+                            const streamRes = await fetch(streamUrl);
+                            if (!streamRes.ok) {
+                                let errMsg = `Download failed (HTTP ${streamRes.status}).`;
+                                try {
+                                    const errJson = await streamRes.json();
+                                    if (errJson?.message) errMsg = errJson.message;
+                                } catch {}
+                                throw new Error(errMsg);
+                            }
+
+                            const total = Number(streamRes.headers.get('Content-Length')) || fileSize;
+                            const reader = streamRes.body?.getReader();
+                            if (!reader) {
+                                const blob = await streamRes.blob();
+                                if (writable) {
+                                    await writable.write(blob);
+                                    await writable.close();
+                                } else {
+                                    triggerBlobDownloadAndRevoke(blob, outFilename);
+                                }
+                                activeDownloadKeys.delete(dlKey);
+                                setButtonProgress(activeButton, 'Downloaded', true);
+                                setTimeout(resetActiveButton, 1500);
+                                return;
+                            }
+
+                            const chunks = writable ? null : [];
+                            let received = 0;
+                            const startedAt = performance.now();
+                            let lastUiAt = 0;
+
+                            while (true) {
+                                const { done, value } = await reader.read();
+                                if (done) break;
+                                if (writable) {
+                                    await writable.write(value);
+                                } else {
+                                    chunks.push(value);
+                                }
+                                received += value.byteLength;
+
+                                const now = performance.now();
+                                if (now - lastUiAt >= 150) {
+                                    lastUiAt = now;
+                                    const elapsedSec = Math.max(0.1, (now - startedAt) / 1000);
+                                    const speedMbps = (received / 1048576) / elapsedSec;
+                                    const recMb = (received / 1048576).toFixed(1);
+                                    if (total > 0) {
+                                        const pct = Math.min(99, Math.round((received / total) * 100));
+                                        const totMb = (total / 1048576).toFixed(1);
+                                        const etaSec = speedMbps > 0 ? Math.max(0, Math.round(((total - received) / 1048576) / speedMbps)) : 0;
+                                        setButtonProgress(activeButton, `${pct}% (${recMb}/${totMb} MB • ${speedMbps.toFixed(1)} MB/s • ${etaSec}s)`, true);
+                                    } else {
+                                        setButtonProgress(activeButton, `${recMb} MB (${speedMbps.toFixed(1)} MB/s)`, true);
+                                    }
+                                }
+                            }
+
+                            if (writable) {
+                                await writable.close();
+                            } else {
+                                const mimeType = streamRes.headers.get('Content-Type') || 'application/octet-stream';
+                                const blob = new Blob(chunks, { type: mimeType });
+                                setButtonProgress(activeButton, 'Saving...', true);
+                                triggerBlobDownloadAndRevoke(blob, outFilename);
+                            }
+                            activeDownloadKeys.delete(dlKey);
+                            setButtonProgress(activeButton, 'Downloaded', true);
+                            setTimeout(resetActiveButton, 1500);
+                            return;
+                        } catch (err) {
+                            if (writable) {
+                                try { await writable.abort(); } catch {}
+                            }
+                            activeDownloadKeys.delete(dlKey);
+                            renderJobProgress({ status: 'failed', progress: 0, status_message: 'Download failed', error_message: err.message || 'Unable to download media.' });
+                            resetActiveButton();
+                            return;
+                        }
+                    }
+
+                    setButtonProgress(activeButton, 'Streaming...', true);
+                    triggerNativeDownload(streamUrl, outFilename);
+                    setTimeout(() => { activeDownloadKeys.delete(dlKey); resetActiveButton(); }, 1800);
                     return;
                 }
 
@@ -772,20 +890,43 @@ export function initToolConverter() {
     const inspectBox = document.getElementById('mg-tool-inspect-result');
     const isInspector = form.dataset.mode === 'inspect';
 
+    // Toggle Audio Upload field for Video Audio Editor (Remove Audio vs Add/Replace Audio)
+    const audioWrap = document.getElementById('mg-audio-file-wrap');
+    const audioInput = form.querySelector('input[name="audio_file"]');
+    const opInput = form.querySelector('input[name="operation"]');
+    form.querySelectorAll('input[name="audio_action"]').forEach((radio) => {
+        radio.addEventListener('change', () => {
+            const isReplace = radio.value === 'replace_audio' && radio.checked;
+            if (opInput) opInput.value = isReplace ? 'replace_audio' : 'remove_audio';
+            if (audioWrap) audioWrap.classList.toggle('hidden', !isReplace);
+            if (audioInput) audioInput.required = isReplace;
+        });
+    });
+
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const fd = new FormData(form);
-        const fileInput = form.querySelector('input[type="file"]');
+        const fileInput = form.querySelector('input[name="file"]');
         const file = fileInput?.files?.[0];
+        const audioFile = form.querySelector('input[name="audio_file"]')?.files?.[0] || null;
 
         if (!isInspector && file) {
-            const operation = fd.get('operation');
+            const operation = String(fd.get('operation') || '');
             const targetFormat = String(fd.get('target_format') || 'mp4').toLowerCase();
             const bitrateKbps = fd.get('bitrate_kbps') ? parseInt(fd.get('bitrate_kbps'), 10) : 192;
             const crf = fd.get('crf') ? parseInt(fd.get('crf'), 10) : 28;
             const quality = fd.get('quality') ? parseInt(fd.get('quality'), 10) : 90;
 
-            const cap = assessClientCapability(file.size, operation, targetFormat);
+            if (operation === 'replace_audio' && !audioFile) {
+                if (progressBox) {
+                    progressBox.classList.remove('hidden');
+                    progressBox.innerHTML = `<div class="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 text-sm text-red-700 dark:text-red-200">Please select an audio file to add to the video.</div>`;
+                }
+                return;
+            }
+
+            const totalClientBytes = file.size + (audioFile ? audioFile.size : 0);
+            const cap = assessClientCapability(totalClientBytes, operation, targetFormat);
             if (cap.supported) {
                 try {
                     if (progressBox) {
@@ -798,9 +939,12 @@ export function initToolConverter() {
                         outBlob = await processImageInBrowser(file, targetFormat, quality);
                     } else {
                         const baseExt = file.name.split('.').pop() || 'mp4';
+                        const audioExt = audioFile ? (audioFile.name.split('.').pop() || 'mp3') : 'm4a';
                         outBlob = await processWithFfmpegWasm({
                             inputPrimary: file,
+                            inputSecondary: audioFile,
                             primaryName: `input.${baseExt}`,
+                            secondaryName: `audio.${audioExt}`,
                             operation,
                             targetFormat,
                             bitrateKbps,

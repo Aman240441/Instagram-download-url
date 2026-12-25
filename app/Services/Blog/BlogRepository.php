@@ -515,6 +515,7 @@ class BlogRepository
         // 2. Video, Audio & Utility Tools from WebController::toolCatalog() (11 non-image tools)
         $mediaToolExtras = [
             'video-to-mp3' => ['cat' => 'audio-guides', 'kw' => 'video to mp3 converter', 'in' => 'MP4, WEBM, MKV, MOV', 'out' => 'MP3, M4A, AAC, WAV, FLAC, OGG, OPUS', 'client' => true],
+            'video-audio-editor' => ['cat' => 'video-guides', 'kw' => 'remove or add audio to video', 'in' => 'MP4, WEBM, MKV, MOV (+ MP3/M4A/WAV audio)', 'out' => 'MP4, MKV, MOV, WEBM', 'client' => true],
             'video-converter' => ['cat' => 'file-conversion-guides', 'kw' => 'online video format converter', 'in' => 'MP4, WEBM, MKV, MOV, AVI', 'out' => 'MP4, WEBM, MKV, MOV', 'client' => true],
             'mp4-converter' => ['cat' => 'video-guides', 'kw' => 'convert video to mp4', 'in' => 'WEBM, MOV, MKV, AVI', 'out' => 'MP4, MKV, MOV, WEBM', 'client' => true],
             'webm-to-mp4' => ['cat' => 'video-guides', 'kw' => 'webm to mp4 converter', 'in' => 'WEBM', 'out' => 'MP4, MKV, MOV', 'client' => true],

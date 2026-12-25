@@ -44,16 +44,20 @@ class FfmpegService
         ];
 
         if ($isRemote) {
+            $args[] = '-analyzeduration';
+            $args[] = '2000000';
+            $args[] = '-probesize';
+            $args[] = '1048576';
             $args[] = '-protocol_whitelist';
             $args[] = 'http,https,tls,tcp';
             $args[] = '-timeout';
-            $args[] = '10000000'; // 10s in microseconds
+            $args[] = '5000000'; // 5s in microseconds
         }
 
         $args[] = $target;
 
         $process = new Process($args);
-        $process->setTimeout(20);
+        $process->setTimeout($isRemote ? 8 : 20);
         $process->run();
 
         if (!$process->isSuccessful()) {
@@ -376,6 +380,11 @@ class FfmpegService
     {
         if (!is_file($filePath) || filesize($filePath) === 0) {
             return false;
+        }
+
+        if (!$this->isAvailable()) {
+            $head = (string) @file_get_contents($filePath, false, null, 0, 256);
+            return !preg_match('/^\s*<(?:!DOCTYPE|html)\b/i', $head);
         }
 
         try {

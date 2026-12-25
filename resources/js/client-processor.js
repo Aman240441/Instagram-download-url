@@ -121,8 +121,15 @@ export async function processWithFfmpegWasm({
         }
 
         let args = [];
-        if (operation === 'merge' && inputSecondary) {
-            args = ['-i', primaryName, '-i', secondaryName, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-shortest', outName];
+        if ((operation === 'merge' || operation === 'replace_audio') && inputSecondary) {
+            const aCodec = outExt === 'webm' ? 'libopus' : 'aac';
+            args = ['-i', primaryName, '-i', secondaryName, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', aCodec, '-shortest', outName];
+        } else if (operation === 'remove_audio') {
+            if (outExt === 'webm') {
+                args = ['-i', primaryName, '-c:v', 'libvpx', '-an', outName];
+            } else {
+                args = ['-i', primaryName, '-c:v', 'copy', '-an', outName];
+            }
         } else if (operation === 'extract_audio' || operation === 'convert_audio' || operation === 'compress_audio') {
             const codecArgs = {
                 mp3: ['-c:a', 'libmp3lame', '-b:a', `${bitrateKbps || 192}k`],

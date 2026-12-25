@@ -92,6 +92,7 @@
                     <div class="hidden group-hover:block transition-all duration-150 absolute left-0 top-full pt-2 w-64 z-50">
                         <div class="rounded-xl bg-white dark:bg-slate-900 shadow-xl border border-slate-200 dark:border-slate-800 p-2 grid gap-0.5 text-xs">
                             <a href="{{ url('/video-to-mp3.html') }}" class="px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">Video to MP3 Converter</a>
+                            <a href="{{ url('/video-audio-editor.html') }}" class="px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">Remove / Add Audio in Video</a>
                             <a href="{{ url('/video-converter.html') }}" class="px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">Video Format Converter</a>
                             <a href="{{ url('/audio-converter.html') }}" class="px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">Audio Format Converter</a>
                             <a href="{{ url('/image-converter.html') }}" class="px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">Image Converter (JPG/PNG/WEBP/AVIF)</a>

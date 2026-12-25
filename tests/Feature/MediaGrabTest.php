@@ -181,11 +181,50 @@ class MediaGrabTest extends TestCase
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'ready');
 
+        // Test Remove Audio from Video (Mute)
+        $ffBin = config('mediagrab.ffmpeg_path', 'ffmpeg');
+        $sampleMp4Mute = $tempDir . DIRECTORY_SEPARATOR . 'sample_mute.mp4';
+        (new Process([$ffBin, '-y', '-f', 'lavfi', '-i', 'testsrc=duration=1:size=160x120:rate=10', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1', '-c:v', 'libx264', '-c:a', 'aac', $sampleMp4Mute]))->mustRun();
+        $uploadMute = new UploadedFile($sampleMp4Mute, 'sample_mute.mp4', 'video/mp4', null, true);
+        $muteResp = $this->post('/api/v1/media/convert', [
+            'file' => $uploadMute,
+            'operation' => 'remove_audio',
+            'target_format' => 'mp4',
+        ])->assertStatus(202);
+        $muteJobId = $muteResp->json('data.job_id');
+        $this->getJson("/api/v1/jobs/{$muteJobId}/status")
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'ready');
+
+        // Test Add / Replace Audio in Video
+        $sampleMp4Add = $tempDir . DIRECTORY_SEPARATOR . 'sample_add.mp4';
+        (new Process([$ffBin, '-y', '-f', 'lavfi', '-i', 'testsrc=duration=1:size=160x120:rate=10', '-c:v', 'libx264', $sampleMp4Add]))->mustRun();
+        $sampleMp3 = $tempDir . DIRECTORY_SEPARATOR . 'sample.mp3';
+        (new Process([$ffBin, '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1', $sampleMp3]))->mustRun();
+        $uploadVidForAdd = new UploadedFile($sampleMp4Add, 'sample_add.mp4', 'video/mp4', null, true);
+        $uploadAudio = new UploadedFile($sampleMp3, 'sample.mp3', 'audio/mpeg', null, true);
+        $addResp = $this->post('/api/v1/media/convert', [
+            'file' => $uploadVidForAdd,
+            'audio_file' => $uploadAudio,
+            'operation' => 'replace_audio',
+            'target_format' => 'mp4',
+        ])->assertStatus(202);
+        $addJobId = $addResp->json('data.job_id');
+        $this->getJson("/api/v1/jobs/{$addJobId}/status")
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'ready');
+
+        // Test Video Audio Editor page renders
+        $this->get('/video-audio-editor.html')->assertStatus(200)->assertSee('Remove Audio (Mute Video)');
+
         // Verify Admin routes are completely removed (404)
         $this->get('/admin')->assertStatus(404);
         $this->get('/admin/login')->assertStatus(404);
 
         // Cleanup test artifacts
+        @unlink($sampleMp3);
+        @unlink($sampleMp4Add);
+        @unlink($sampleMp4Mute);
         @unlink($sampleMp4);
         @unlink($samplePng);
         @rmdir($tempDir);

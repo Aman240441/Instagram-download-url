@@ -50,9 +50,38 @@
                 @endif
 
                 <div>
-                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Select Media File</label>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Select Video / Media File</label>
                     <input type="file" name="file" accept="{{ $tool['accept'] }}" required class="block w-full text-sm text-slate-600 dark:text-slate-300 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-semibold file:bg-violet-50 file:text-violet-700 hover:file:bg-violet-100 dark:file:bg-violet-950 dark:file:text-violet-300 border border-slate-200 dark:border-slate-700 rounded-xl p-2">
                 </div>
+
+                @if($tool['mode'] === 'video_audio_edit')
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Audio Action</label>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <label class="flex items-start gap-3 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer hover:border-violet-500 transition">
+                                    <input type="radio" name="audio_action" value="remove_audio" checked class="mt-1 accent-violet-600">
+                                    <span>
+                                        <span class="block text-sm font-semibold text-slate-900 dark:text-white">Remove Audio (Mute Video)</span>
+                                        <span class="block text-xs text-slate-500 dark:text-slate-400">Strip the existing audio track cleanly without re-encoding video.</span>
+                                    </span>
+                                </label>
+                                <label class="flex items-start gap-3 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer hover:border-violet-500 transition">
+                                    <input type="radio" name="audio_action" value="replace_audio" class="mt-1 accent-violet-600">
+                                    <span>
+                                        <span class="block text-sm font-semibold text-slate-900 dark:text-white">Add / Replace Audio</span>
+                                        <span class="block text-xs text-slate-500 dark:text-slate-400">Upload an MP3, M4A, WAV, or AAC track to add or replace video audio.</span>
+                                    </span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div id="mg-audio-file-wrap" class="hidden">
+                            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Select Audio File to Add</label>
+                            <input type="file" name="audio_file" accept="audio/*,.mp3,.m4a,.wav,.aac,.flac,.ogg,.opus" class="block w-full text-sm text-slate-600 dark:text-slate-300 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-semibold file:bg-violet-50 file:text-violet-700 hover:file:bg-violet-100 dark:file:bg-violet-950 dark:file:text-violet-300 border border-slate-200 dark:border-slate-700 rounded-xl p-2">
+                        </div>
+                    </div>
+                @endif
 
                 @if(!empty($tool['formats']))
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
